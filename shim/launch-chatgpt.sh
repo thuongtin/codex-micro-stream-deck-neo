@@ -27,15 +27,20 @@ if [ -z "$BIN_NAME" ] || [ ! -x "$APP/Contents/MacOS/$BIN_NAME" ]; then
 fi
 BIN="$APP/Contents/MacOS/$BIN_NAME"
 
-SOCK="${CODEX_MICRO_SOCKET:-${TMPDIR:-/tmp/}codex-micro-vhid.sock}"
+SOCK="${CODEX_MICRO_SOCKET:-/tmp/codex-micro-vhid.sock}"
 
 export NODE_OPTIONS="--require $DIR/shim/preload.cjs"
 export CODEX_MICRO_SOCKET="$SOCK"
 export CODEX_MICRO_SHIM_LOG="${CODEX_MICRO_SHIM_LOG:-$DIR/shim.log}"
 
-# NODE_OPTIONS only applies to a fresh launch, so quit any running instance.
+# NODE_OPTIONS only applies to a fresh launch, so quit any running instance and
+# wait until it is fully gone. Exec'ing while an instance is still alive makes it
+# forward to the existing (un-shimmed) process ("Opening in existing session").
 osascript -e 'quit app "ChatGPT"' >/dev/null 2>&1 || true
-sleep 1
+for _ in $(seq 1 20); do
+  pgrep -f "$APP/Contents/MacOS/" >/dev/null 2>&1 || break
+  sleep 0.5
+done
 
 echo "Launching $BIN_NAME with the Codex Micro shim"
 echo "  socket : $SOCK"

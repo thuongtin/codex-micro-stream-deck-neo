@@ -9,8 +9,6 @@
 // app's main process without pulling in the ESM `src/` code.
 
 const net = require("node:net");
-const os = require("node:os");
-const path = require("node:path");
 const fs = require("node:fs");
 const { EventEmitter } = require("node:events");
 
@@ -33,7 +31,10 @@ const FAKE_DESCRIPTOR = Object.freeze({
 });
 
 function defaultSocketPath() {
-  return process.env.CODEX_MICRO_SOCKET || path.join(os.tmpdir(), "codex-micro-vhid.sock");
+  // Canonical shim-mode socket: a fixed, predictable path so the bridge (incl.
+  // the login service) and the in-app shim always agree without depending on
+  // $TMPDIR, which varies by launchd domain. Override with CODEX_MICRO_SOCKET.
+  return process.env.CODEX_MICRO_SOCKET || "/tmp/codex-micro-vhid.sock";
 }
 
 let logStream = null;

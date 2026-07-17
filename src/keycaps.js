@@ -36,6 +36,7 @@ export const ICON_TO_LUCIDE = Object.freeze({
   "folder-plus": "folder-plus",
   "cloud-upload": "cloud-upload",
   "all-products": "layout-grid",
+  "cursor-click": "mouse-pointer-click", // encoder-click (dial press) stand-in
   empty: null,
 });
 
@@ -72,6 +73,7 @@ export const CATALOG = Object.freeze([
   { id: "FOLD", icon: "folder-plus", size: "single", command: "openFolder" },
   { id: "UPL", icon: "cloud-upload", size: "single", command: "composer.addFiles" },
   { id: "APPS", icon: "all-products", size: "single", command: "openSkills" },
+  { id: "CLICK", icon: "cursor-click", size: "single", command: "encoder.press" },
 ]);
 
 /** id -> catalogue entry, for quick lookup. */

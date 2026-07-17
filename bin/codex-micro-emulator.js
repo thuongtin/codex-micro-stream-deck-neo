@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 import { fileURLToPath } from "node:url";
-import path from "node:path";
-import os from "node:os";
 import { CodexMicroEmulator } from "../src/emulator.js";
 import { Link } from "../src/link.js";
 import { SocketTransport } from "../src/transports/socket.js";
@@ -9,7 +7,9 @@ import { SocketServerTransport } from "../src/transports/socket-server.js";
 import { StreamDeckBackend } from "../src/streamdeck.js";
 import { KeyboardInput } from "../src/keyboard-input.js";
 
-const DEFAULT_SOCKET = path.join(os.tmpdir(), "codex-micro-vhid.sock");
+// Canonical shim-mode socket: a fixed, predictable path both the bridge and the
+// in-app shim default to (see shim/patch.cjs), independent of $TMPDIR.
+const DEFAULT_SOCKET = "/tmp/codex-micro-vhid.sock";
 
 function parseArgs(argv) {
   const opts = {
@@ -106,10 +106,32 @@ async function main() {
     input = new KeyboardInput(emulator);
     input.start();
   } else {
-    const backend = new StreamDeckBackend(emulator);
+    // Shim mode: socket open/close is the host signal (ChatGPT may stop polling
+    // after handshake while still "Connected"). Helper mode: idle on no RPC.
+    const backend = new StreamDeckBackend(emulator, {
+      hostIdleMs: opts.mode === "shim" ? 0 : undefined,
+    });
     try {
       await backend.start();
-      console.error("Stream Deck ready.");
+      if (opts.mode === "shim") {
+        const onShimOpen = () => {
+          console.error("Shim connected — Codex UI on deck.");
+          backend.setHostConnected().catch(() => {});
+        };
+        const onShimClose = () => {
+          console.error("Shim disconnected — offline launchers on deck.");
+          backend.setHostDisconnected().catch(() => {});
+        };
+        transport.on("open", onShimOpen);
+        transport.on("client-close", onShimClose);
+        // Shim may already be up if ChatGPT connected before we subscribed.
+        if (transport.client) onShimOpen();
+      }
+      console.error(
+        opts.mode === "shim"
+          ? "Stream Deck ready (Codex UI while shim is connected)."
+          : "Stream Deck ready (blank until ChatGPT connects).",
+      );
     } catch (err) {
       console.error(`Stream Deck backend failed: ${err.message}`);
       console.error("Tip: retry with `--input keyboard` to test without hardware.");

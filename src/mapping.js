@@ -46,8 +46,49 @@ function plusLayout() {
   ];
 }
 
+/**
+ * Stream Deck Neo layout (10 buttons + info bar, no dials):
+ *   grid keys 0–3 (top row)    = agent status slots 0–3
+ *   grid keys 4–7 (bottom row) = MIC / APPR / REJ / CLICK action keys
+ *   touch key 8 (left of bar)  = reasoning down (ENC_CW)
+ *   touch key 9 (right of bar) = reasoning up   (ENC_CC)
+ * The two agent slots that don't fit on keys (4, 5) show on the info bar; see
+ * {@link overflowSlots} and StreamDeckBackend. The Neo has no dial, so reasoning
+ * moves onto the two rgb touch buttons flanking the info bar. A `reason` entry
+ * fires a single ENC rotation tick per press (the only form the app treats as a
+ * reasoning change).
+ *
+ * Agent keys carry an optional `hold` keycode: a quick tap selects the agent
+ * (AG0x); holding past the threshold fires that action keycode immediately
+ * (while still held) so the ChatGPT app can react mid-press.
+ *
+ * The Codex Micro has only six action-command slots (ACT06, ACT07, ACT08,
+ * ACT09, ACT10_ACT11, ACT12 — note ACT10/ACT11 are one wide key), and each runs
+ * whatever command that slot is assigned in the app's Codex Micro settings. The
+ * bottom row already uses three (MIC/APPR/REJ), leaving three for holds:
+ *   ACT06 → newTask       (assign the ACT06 slot to NEW in the app)
+ *   ACT09 → forkThread    (SPLIT — already the default, no change needed)
+ *   ACT12 → archiveThread (assign the ACT12 slot to DEL in the app)
+ * Agent slot 3 has no hold because there is no fourth free action slot.
+ */
+function neoLayout() {
+  return [
+    { kind: "agent", slot: 0, hold: "ACT06" }, // hold → newTask (assign slot = NEW)
+    { kind: "agent", slot: 1, hold: "ACT09" }, // hold → forkThread (SPLIT, default)
+    { kind: "agent", slot: 2, hold: "ACT12" }, // hold → archiveThread (assign slot = DEL)
+    { kind: "agent", slot: 3 }, // no hold: only three free action slots
+    { kind: "action", keycode: "ACT10", keycap: "MIC" }, // push-to-talk
+    { kind: "action", keycode: "ACT07", keycap: "APPR" },
+    { kind: "action", keycode: "ACT08", keycap: "REJ" },
+    { kind: "action", keycode: Keys.ENCODER_CLICK, keycap: "CLICK" }, // dial press
+    { kind: "reason", keycode: Keys.ENCODER_CW, dir: "down" }, // left touch (−)
+    { kind: "reason", keycode: Keys.ENCODER_CCW, dir: "up" }, //  right touch (+)
+  ];
+}
+
 export const DEFAULT_LAYOUT = fullLayout();
 export const PLUS_LAYOUT = plusLayout();
+export const NEO_LAYOUT = neoLayout();
 
 /**
  * Dial roles on a Stream Deck + (by encoder index):
@@ -72,6 +113,7 @@ export const DIAL_KEYCODES = Object.freeze({
  * truncated to fit, for unrecognised sizes (Mini 6, XL 32, …).
  */
 export function layoutForKeyCount(keys) {
+  if (keys === 10) return NEO_LAYOUT; // Stream Deck Neo (8 grid + 2 touch)
   if (keys === 8) return PLUS_LAYOUT;
   if (keys >= 12) return DEFAULT_LAYOUT;
   return DEFAULT_LAYOUT.slice(0, keys);
