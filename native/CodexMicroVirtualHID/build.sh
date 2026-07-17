@@ -17,7 +17,7 @@ swiftc -O \
 echo "Built ./${OUT}"
 echo
 echo "Run it (root is usually required for IOHIDUserDevice):"
-echo "  sudo ./${OUT} \"\${TMPDIR}codex-micro-vhid.sock\""
+echo "  sudo ./${OUT} /tmp/codex-micro-vhid.sock"
 echo
 echo "If it exits with an entitlement error, see the README section"
 echo "\"macOS virtual-HID caveats\" for the code-signing walkthrough."

@@ -29,14 +29,15 @@ export const APP_NAMES = Object.freeze({
 });
 
 /**
- * Bundle IDs (from each .app Info.plist). Prefer these for "is running" checks —
- * same approach Stream Deck software uses via Launch Services / NSWorkspace.
+ * Known bundle IDs for "is running" checks. ChatGPT.app has shipped under more
+ * than one id (com.openai.chat historically; com.openai.codex on recent builds),
+ * so we try every candidate plus the live CFBundleIdentifier from the .app.
  */
 export const APP_BUNDLE_IDS = Object.freeze({
-  chatgpt: "com.openai.codex", // ChatGPT.app currently ships as com.openai.codex
-  claude: "com.anthropic.claudefordesktop",
-  gemini: "com.google.GeminiMacOS",
-  ghostty: "com.mitchellh.ghostty",
+  chatgpt: ["com.openai.codex", "com.openai.chat"],
+  claude: ["com.anthropic.claudefordesktop"],
+  gemini: ["com.google.GeminiMacOS"],
+  ghostty: ["com.mitchellh.ghostty"],
 });
 
 /** Known .icns fallbacks when NSWorkspace extraction is unavailable. */
@@ -48,6 +49,7 @@ const ICNS_FALLBACKS = Object.freeze({
 });
 
 const resolved = new Map(); // appKey -> absolute png path | null
+const bundleIdCache = new Map(); // appKey -> string[]
 
 /**
  * Return a filesystem path to a PNG of the app's icon, or null if unavailable.
@@ -148,27 +150,52 @@ async function extractViaSips(appKey, appPath, outPng) {
   }
 }
 
+/** Bundle IDs to try for an appKey (plist live id first, then known fallbacks). */
+async function bundleIdsFor(appKey) {
+  if (bundleIdCache.has(appKey)) return bundleIdCache.get(appKey);
+
+  const ids = [];
+  const appPath = APP_PATHS[appKey];
+  if (appPath) {
+    try {
+      const { stdout } = await execFileAsync(
+        "defaults",
+        ["read", `${appPath}/Contents/Info`, "CFBundleIdentifier"],
+        { timeout: 3_000 },
+      );
+      const live = String(stdout).trim();
+      if (live) ids.push(live);
+    } catch {
+      /* app missing or unreadable */
+    }
+  }
+  for (const id of APP_BUNDLE_IDS[appKey] ?? []) {
+    if (!ids.includes(id)) ids.push(id);
+  }
+  bundleIdCache.set(appKey, ids);
+  return ids;
+}
+
 /**
  * Whether the given app is running (macOS), in the Stream Deck "Open" sense.
  * Order:
- *   1. `application id "bundle.id" is running` (Launch Services, most accurate)
+ *   1. `application id "bundle.id" is running` for each candidate id
  *   2. `application "Name" is running`
  *   3. pgrep main CFBundleExecutable only (no Helper/GPU false positives)
  * @param {keyof typeof APP_PATHS} appKey
  * @returns {Promise<boolean>}
  */
 export async function isAppRunning(appKey) {
-  const bundleId = APP_BUNDLE_IDS[appKey];
-  if (bundleId) {
+  for (const bundleId of await bundleIdsFor(appKey)) {
     try {
       const { stdout } = await execFileAsync(
         "osascript",
         ["-e", `application id "${bundleId}" is running`],
         { timeout: 3_000 },
       );
-      return String(stdout).trim().toLowerCase() === "true";
+      if (String(stdout).trim().toLowerCase() === "true") return true;
     } catch {
-      /* fall through */
+      /* try next id */
     }
   }
 
@@ -180,7 +207,7 @@ export async function isAppRunning(appKey) {
         ["-e", `application "${name}" is running`],
         { timeout: 3_000 },
       );
-      return String(stdout).trim().toLowerCase() === "true";
+      if (String(stdout).trim().toLowerCase() === "true") return true;
     } catch {
       /* fall through */
     }
@@ -208,4 +235,5 @@ export async function isAppRunning(appKey) {
 /** Clear in-process memo (tests). */
 export function clearAppIconCache() {
   resolved.clear();
+  bundleIdCache.clear();
 }

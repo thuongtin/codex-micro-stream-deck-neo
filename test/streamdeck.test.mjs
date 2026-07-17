@@ -336,3 +336,17 @@ test("on Main, ChatGPT returns to Micro when host is live (no relaunch)", async 
   backend._onDown({ type: "button", index: 1 }); // Claude still launches
   assert.equal(launched, 1);
 });
+
+test("on Main with host live, dial rotation does not send HID", () => {
+  const emulator = new CodexMicroEmulator();
+  const backend = liveBackend(emulator, { layout: PLUS_LAYOUT, hostIdleMs: 0 });
+  const notes = capture(emulator);
+
+  backend._uiMode = "main";
+  backend._onRotate({ type: "encoder", index: PLUS_DIALS.reason }, 1);
+  assert.equal(notes.length, 0);
+
+  backend._uiMode = "micro";
+  backend._onRotate({ type: "encoder", index: PLUS_DIALS.reason }, 1);
+  assert.equal(notes.length, 1);
+});

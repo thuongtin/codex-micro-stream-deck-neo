@@ -296,8 +296,8 @@ export class StreamDeckBackend {
     this._uiMode = "main";
     this._listening = false;
     this._clearAllHoldTimers();
+    // _paintWaitingUi starts the running-app poll.
     await this._paintWaitingUi();
-    this._startRunningPoll();
   }
 
   /** Switch to Codex Micro management (requires host still live). */
@@ -490,7 +490,8 @@ export class StreamDeckBackend {
   }
 
   _onRotate(control, amount) {
-    if (!this._hostLive) return;
+    // Only while the Micro management UI is active (not Main / offline).
+    if (!this._hostLive || this._uiMode !== "micro") return;
     if (control.index !== PLUS_DIALS.reason) return;
     // Turning right (clockwise, amount >= 0) raises reasoning depth; left lowers
     // it. The app maps ENC_CC -> ArrowUp and ENC_CW -> ArrowDown in its effort

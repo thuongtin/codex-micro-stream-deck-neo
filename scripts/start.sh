@@ -8,7 +8,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SOCK="${TMPDIR:-/tmp/}codex-micro-vhid.sock"
+# Keep the helper socket aligned with the bridge/shim default (not $TMPDIR,
+# which can differ under launchd vs interactive shells).
+SOCK="${CODEX_MICRO_SOCKET:-/tmp/codex-micro-vhid.sock}"
 HELPER="native/CodexMicroVirtualHID/CodexMicroVirtualHID"
 
 if [ ! -x "$HELPER" ]; then
