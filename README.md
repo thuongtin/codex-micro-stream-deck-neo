@@ -1,22 +1,92 @@
-# codex-micro-emulator
+# Codex Micro for Stream Deck Neo
 
-Use an **Elgato Stream Deck** as a **Codex Micro** — the Work Louder × OpenAI
-macro pad for the ChatGPT desktop app. The ChatGPT app sees your Stream Deck as
-the real device: agent keys light up with your tasks' status, the action keys run
-Codex commands, and a dial controls how deeply the agent thinks.
+Use an **Elgato Stream Deck Neo** as a **Codex Micro** for the ChatGPT desktop
+app. The app sees a virtual Codex Micro over a local shim: agent keys light up
+with task state, actions map to Codex commands, and the Neo info bar shows
+overflow agents.
 
-Best on a **Stream Deck +** (it has the dial), but any model works.
+**Primary target: Stream Deck Neo** (10 controls: 8 LCD keys + 2 touch keys +
+info bar). Stream Deck + still works with dials.
 
-> Not affiliated with OpenAI, Work Louder, or Elgato. "Codex", "Stream Deck", and
-> "Work Louder" are trademarks of their owners. This is an interoperability
-> project for people who own the hardware. See [Legal](#legal).
+> Fork of
+> [mpociot/codex-micro-stream-deck-emulator](https://github.com/mpociot/codex-micro-stream-deck-emulator)
+> with Neo-first layouts, host-aware UI, and a Main launcher strip.
+>
+> Not affiliated with OpenAI, Work Louder, or Elgato. Trademarks belong to their
+> owners. Personal interoperability project. See [Legal](#legal).
+
+## Features
+
+### Stream Deck Neo layout
+
+| Keys | Role |
+| ---- | ---- |
+| Top row (4) | Agent slots 0–3 (task colors + center dot) |
+| Bottom row | MIC (push-to-talk), Approve, Reject, Click |
+| Left / right touch | Reasoning depth down / up |
+| Info bar | Overflow agents 5–6, or status text |
+
+**Hold on agent keys** (fires at 400 ms while still held, so ChatGPT reacts
+immediately):
+
+| Agent slot | Hold sends | Suggested app assignment |
+| ---------- | ---------- | ------------------------ |
+| 0 | `ACT06` | NEW (`newTask`) in Codex Micro settings |
+| 1 | `ACT09` | SPLIT / fork (default) |
+| 2 | `ACT12` | DEL / archive (reassign from submit if you want) |
+| 3 | (none) | tap only |
+
+Quick tap still selects the agent.
+
+### Main vs Micro UI
+
+| Mode | When | What you see |
+| ---- | ---- | ------------ |
+| **Micro** | ChatGPT shim connected | Full Codex layout above |
+| **Main** | No host, or you leave Micro | App launcher strip |
+
+- **Hold bottom-right key** (Neo: CLICK, last key of row 2) ≥ 400 ms → **Main**
+  (host stays connected).
+- **Tap ChatGPT** on Main while host is live → back to **Micro** (does **not**
+  relaunch the app).
+- Quick tap CLICK in Micro still sends encoder click (`ENC_CLK`).
+
+### Main launcher strip
+
+Top row when offline / on Main:
+
+| Key | Action |
+| --- | ------ |
+| ChatGPT | Launch with shim (`./shim/launch-chatgpt.sh`), or return to Micro if already connected |
+| Claude | `open -a Claude` |
+| Gemini | `open -a Gemini` |
+| Ghostty | `open -a Ghostty` |
+
+- Real **macOS app icons** (from the `.app` bundle).
+- **Green LED** (Stream Deck style) bottom-right when that app is running.
+- Info bar: `Waiting for ChatGPT` or `Main · GPT = Micro`.
+
+### Host connection
+
+- **Shim mode (default for login service):** deck shows Micro while the shim
+  socket is open; Main launchers when the shim disconnects. No false offline
+  after ChatGPT stops polling.
+- **Helper mode:** host presence follows RPC idle timeout (virtual HID stays up
+  alone).
+
+### Other
+
+- Stream Deck **+** mapping with Think / Talk / Submit dials (original upstream).
+- Optional **login LaunchAgents** so the bridge and ChatGPT watcher start at
+  login (`scripts/install-login-service.sh`).
+- Keyboard input for testing without hardware: `--input keyboard`.
 
 ## Requirements
 
 - macOS
 - Node.js ≥ 18
-- An Elgato Stream Deck
-- The ChatGPT desktop app (with the Codex Micro integration)
+- Elgato Stream Deck (**Neo recommended**; Plus supported)
+- ChatGPT desktop app with Codex Micro
 
 ## Get started
 
@@ -24,9 +94,8 @@ Best on a **Stream Deck +** (it has the dial), but any model works.
 npm install
 ```
 
-You run two things: a **bridge** (the long-running process that talks to your
-Stream Deck) and the **ChatGPT app launched with a small shim** so it detects the
-virtual device.
+Run a **bridge** and launch ChatGPT **with the shim** (normal Dock open will not
+load the virtual device).
 
 **1. Start the bridge:**
 
@@ -34,85 +103,117 @@ virtual device.
 node bin/codex-micro-emulator.js --mode shim
 ```
 
-**2. In another terminal, launch ChatGPT with the shim:**
+**2. Launch ChatGPT with the shim:**
 
 ```bash
 ./shim/launch-chatgpt.sh
 ```
 
-This quits any running ChatGPT, then relaunches it so it picks up the shim. The
-app should now detect a "Codex Micro", and your Stream Deck comes to life.
+This quits any running ChatGPT, waits for it to exit, then relaunches with the
+shim. The app should detect a Codex Micro and the Neo should paint the Micro UI.
 
-> The shim works by injecting a tiny module into the ChatGPT app at launch (no
-> app files are modified). It's meant for personal use on your own machine and
-> may break when the app updates. There's also a cleaner "helper mode" that needs
-> an Apple entitlement — see [DEVELOPMENT.md](./DEVELOPMENT.md).
+> The shim injects a small module at launch (no app files modified). Personal
+> use only; may break when ChatGPT updates. Helper mode (Apple entitlement) is
+> documented in [DEVELOPMENT.md](./DEVELOPMENT.md).
 
-To try it without a Stream Deck plugged in, add `--input keyboard` to the bridge
-and drive it from the terminal.
+Without a Stream Deck:
 
-## Using your Stream Deck +
+```bash
+node bin/codex-micro-emulator.js --mode shim --input keyboard
+```
 
-![A Stream Deck + running the emulator: the top row shows four agent keys (one green, three idle white with a purple dot), the bottom row shows the Fast, Approve, Reject and Split action icons, and the LCD strip is labelled Think / Talk / Submit above the dials.](assets/codex-micro-stream-deck.jpg)
+### Login service (optional)
 
-- **Top row — agent keys:** each follows one of your Codex tasks. Press one to
-  jump to that task; the color shows its state (see below). They start as blank
-  cream keycaps until you assign tasks (next section).
-- **Bottom row — action keys:** Fast mode, Approve, Reject, Split — with icons.
-- **Dial 1 (rotate):** reasoning depth — right = deeper, left = shallower. Press
-  it to click.
-- **Dial 2 (press):** hold to talk (push-to-talk mic).
-- **Dial 3 (press):** submit.
-- **LCD strip:** labels the three dials.
+```bash
+./scripts/install-login-service.sh
+# later:
+./scripts/uninstall-login-service.sh
+```
 
-### Making the agent keys light up
+Installs LaunchAgents for the bridge (shim mode) and a watcher that relaunches
+ChatGPT with the shim if it was opened unshimmed.
 
-The agent keys **follow your Codex tasks**, and you choose which ones. In the app,
-open **Codex Micro settings → Agent keys** and either:
+## Using Stream Deck Neo
 
-- pick a mode (**recent / priority / pinned**) to auto-follow those tasks, or
-- choose **custom** and assign a specific task to each key.
+```
+┌──────────┬──────────┬──────────┬──────────┐
+│ Agent 0  │ Agent 1  │ Agent 2  │ Agent 3  │  hold 0/1/2 → actions
+├──────────┼──────────┼──────────┼──────────┤
+│   MIC    │  APPR    │   REJ    │  CLICK   │  hold CLICK → Main
+└──────────┴──────────┴──────────┴──────────┘
+   [ − reason ]     info bar      [ + reason ]
+```
 
-Once a key follows an active task, its color tracks the task state:
+### Agent key colors
 
-| State        | Color   |
-| ------------ | ------- |
-| idle         | white   |
-| thinking     | blue    |
-| complete     | green   |
-| needs input  | amber   |
-| error        | pink    |
+Assign tasks in **Codex Micro settings → Agent keys** (recent / priority /
+pinned / custom). Colors:
 
-Your Plus shows four agent keys (the first four slots); the real device has six.
+| State       | Color  |
+| ----------- | ------ |
+| idle        | white  |
+| thinking    | blue   |
+| complete    | green  |
+| needs input | amber  |
+| error       | pink   |
+
+Neo shows four agent keys; slots 5–6 appear on the info bar.
+
+### Codex Micro action slots
+
+Wire `ACT06` / `ACT12` in the app if you want hold → new task / archive. Defaults
+often leave `ACT06` = Fast.
+
+## Stream Deck + (also supported)
+
+![Stream Deck + running the emulator](assets/codex-micro-stream-deck.jpg)
+
+- Top row: agents 0–3  
+- Bottom: Fast / Approve / Reject / Split  
+- Dials: Think (rotate), Talk (press), Submit (press)  
+- Same Main / Micro behavior on the 2×4 grid when the host is up  
 
 ## Troubleshooting
 
 | Symptom | Try this |
 | --- | --- |
-| ChatGPT doesn't detect the device | Start the bridge **first**, then launch via `./shim/launch-chatgpt.sh`. Opening ChatGPT normally from the Dock won't load the shim. |
-| Keys/colors don't respond, app logs `TIMEOUT` | Restart the bridge, then relaunch the app so it reconnects. |
-| Agent keys stay blank | Assign tasks to them in Codex Micro settings (see above). They only color when a followed task is active. |
-| Dial turns the wrong way | Edit `_onRotate` in `src/streamdeck.js` (or open an issue). |
-| No icons, just solid colors | `sharp` / `lucide-static` failed to install — re-run `npm install`. The bridge still works without them. |
+| ChatGPT does not detect the device | Start the bridge **first**, then `./shim/launch-chatgpt.sh`. Dock launch skips the shim. |
+| Neo stays on launchers while app says Connected | Restart the bridge; shim open should force Micro UI. Check `bridge.log`. |
+| Keys / colors hang, app logs `TIMEOUT` | Restart bridge, relaunch ChatGPT with the shim. |
+| Agent keys stay cream | Assign tasks in Codex Micro settings. |
+| Hold does Fast instead of New task | In the app, reassign action slot `ACT06` to NEW. |
+| No icons | Re-run `npm install` (`sharp`, `lucide-static`). |
+| Input Monitoring not granted | System Settings → Privacy → Input Monitoring → allow ChatGPT. |
 
-For anything deeper, run the bridge with `--verbose` and check `shim.log`.
+Verbose bridge: add `--verbose`. Shim log: `shim.log`.
 
 ## Customizing
 
-- **Key layout, dial roles:** `src/mapping.js`
-- **Which icon each action key shows:** `src/keycaps.js` (or drop SVGs in
-  `assets/icons/`)
-- **Colors:** `src/states.js`
+| What | Where |
+| ---- | ----- |
+| Neo / Plus key map, holds | `src/mapping.js` |
+| Main launcher apps | `src/streamdeck.js` (`OFFLINE_LAUNCHERS`), `src/app-icons.js` |
+| Keycap icons / catalog | `src/keycaps.js`, `assets/icons/` |
+| Agent colors | `src/states.js` |
+| Hold / host idle thresholds | `HOLD_MS`, `HOST_IDLE_MS` in `src/streamdeck.js` |
 
-## Contributing
+## Development
 
-Internals, protocol details, the macOS entitlement path, and how this was built
-are in **[DEVELOPMENT.md](./DEVELOPMENT.md)**. Tests: `npm test`.
+Protocol details, helper mode, and architecture:
+**[DEVELOPMENT.md](./DEVELOPMENT.md)**.
+
+```bash
+npm test
+```
+
+Based on the upstream Stream Deck + emulator by
+[Marcel Pociot](https://github.com/mpociot/codex-micro-stream-deck-emulator).
 
 ## Legal
 
-For **interoperability and personal use** by people who already own the hardware.
-Ships no OpenAI, Work Louder, or Elgato code or assets — only an independent
-reimplementation of the wire protocol and a mapping to open-licensed
-[Lucide](https://lucide.dev) icons. Trademarks belong to their owners. MIT
-licensed; use at your own risk.
+For **interoperability and personal use** by people who already own the
+hardware. Ships no OpenAI, Work Louder, or Elgato code or assets: independent
+protocol reimplementation plus open [Lucide](https://lucide.dev) icons where
+needed. App logos on the Main strip are read from your installed `.app` bundles
+at runtime. Trademarks belong to their owners. MIT licensed; use at your own
+risk.
